@@ -32,6 +32,7 @@
   const overlay = document.getElementById('overlay');
   const resultEl = document.getElementById('result');
   const startBtn = document.getElementById('start');
+  const hintEl = document.getElementById('hint'); // スタート画面のみ表示する入力の案内
   const input = document.getElementById('kana');
   const timerEl = document.getElementById('timer');
 
@@ -122,6 +123,7 @@
     guardUntil = performance.now() + RESTART_GUARD_MS;
     Display.renderResult(resultEl, score);
     resultEl.hidden = false;
+    hintEl.hidden = true;
     startBtn.textContent = 'RETRY';
     overlay.classList.remove('hidden');
   }
@@ -137,6 +139,7 @@
     Display.clear();
     resultEl.textContent = '';
     resultEl.hidden = true;
+    hintEl.hidden = false;
     startBtn.textContent = 'START';
     overlay.classList.remove('hidden');
   }
