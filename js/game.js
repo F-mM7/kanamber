@@ -24,6 +24,7 @@
     return;
   }
 
+  const COUNTDOWN_MS = 3000; // 開始操作からゲーム開始までのカウントダウン(3→2→1)
   const DURATION_MS = 30000;
   const RESTART_GUARD_MS = 1000; // 終了直後の誤操作による即再開を防ぐ
   const MAX = 46;
@@ -34,10 +35,12 @@
   const input = document.getElementById('kana');
   const timerEl = document.getElementById('timer');
 
-  let state = 'idle'; // idle | playing | over
+  let state = 'idle'; // idle | countdown | playing | over
   let score = 0;
   let current = 0;
   let next = 0;
+  let goAt = 0; // カウントダウンの終了(= ゲーム開始)時刻
+  let shownCount = 0; // 表示中のカウントダウンの数字
   let endAt = 0;
   let rafId = 0;
   let guardUntil = 0;
@@ -56,7 +59,19 @@
   }
 
   function tick() {
-    const remain = endAt - performance.now();
+    const now = performance.now();
+    if (state === 'countdown') {
+      const untilGo = goAt - now;
+      if (untilGo <= 0) {
+        begin(now);
+      } else {
+        const n = Math.ceil(untilGo / 1000);
+        if (n !== shownCount) { shownCount = n; Display.showCount(n); }
+      }
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const remain = endAt - now;
     if (remain <= 0) { finish(); return; }
     renderTimer(remain);
     rafId = requestAnimationFrame(tick);
@@ -71,22 +86,33 @@
     timerEl.textContent = '';
   }
 
+  // 開始操作(START・RETRY・Enter・Space): オーバーレイを閉じてカウントダウンに入る
   function start() {
-    if (state === 'playing' || performance.now() < guardUntil) return;
-    state = 'playing';
+    if (state === 'countdown' || state === 'playing' || performance.now() < guardUntil) return;
+    state = 'countdown';
     score = 0;
     resultEl.hidden = true;
+    overlay.classList.add('hidden');
+    document.body.classList.add('playing');
+    // スタートボタンのタップ(ユーザー操作)内で同期的にフォーカスし、ソフトキーボードを出す。
+    // カウントダウン中の入力は判定しない(judge と下の beforeinput の処理で捨てる)。
+    KanaInput.enable();
+    timerEl.textContent = ''; // 残り時間はカウントダウン後に出す
+    goAt = performance.now() + COUNTDOWN_MS;
+    shownCount = 3;
+    Display.showCount(shownCount);
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // カウントダウン終了: 数字と残り時間を出し、判定を始める
+  function begin(now) {
+    state = 'playing';
     current = randomExcept(0);
     next = randomExcept(current);
     Display.reset(current, next);
-    overlay.classList.add('hidden');
-    document.body.classList.add('playing');
-    // スタートボタンのタップ(ユーザー操作)内で同期的にフォーカスし、ソフトキーボードを出す
-    KanaInput.enable();
-    endAt = performance.now() + DURATION_MS;
-    renderTimer(DURATION_MS);
-    cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(tick);
+    endAt = goAt + DURATION_MS;
+    renderTimer(endAt - now);
   }
 
   function finish() {
@@ -100,9 +126,12 @@
     overlay.classList.remove('hidden');
   }
 
-  // Esc による中断: 初回起動時と同じスタート画面(スコアなし)へ戻す
+  // カウントダウン中・プレイ中か
+  const isActive = () => state === 'countdown' || state === 'playing';
+
+  // Esc による中断(カウントダウン中を含む): 初回起動時と同じスタート画面(スコアなし)へ戻す
   function abort() {
-    if (state !== 'playing') return;
+    if (!isActive()) return;
     state = 'idle';
     stopPlaying();
     Display.clear();
@@ -129,12 +158,24 @@
 
   startBtn.addEventListener('click', start);
 
+  // カウントダウン中の英字入力・かなの直接入力などは、入力欄の処理(KanaInput)に届く前の
+  // キャプチャ段階で取り消して捨てる。ローマ字の入力途中も溜めず、入力欄にも表示しない。
+  // 未確定入力(IME)は止められないため KanaInput に通し、判定済みの位置を記録させる
+  // (judge はカウントダウン中は何もしない)。こうすると未確定文字列が開始後まで残っても、
+  // カウントダウン中に入力した部分は判定されない。
+  document.addEventListener('beforeinput', (e) => {
+    if (state !== 'countdown') return;
+    if (e.isComposing || e.inputType === 'insertCompositionText' || e.inputType === 'insertFromComposition') return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   // Esc は IME 変換中(isComposing / keyCode 229 で key が 'Process' になる場合を含む)でも中断する。
   // IME に keydown を奪われる環境に備え keyup でも拾う(中断済みなら何もしない)。
   const isEsc = (e) => e.key === 'Escape' || e.key === 'Esc' || e.code === 'Escape' || e.keyCode === 27;
   let escDown = false; // keydown で中断済みの Esc。対応する keyup で新しいゲームを中断しないための目印
   document.addEventListener('keydown', (e) => {
-    if (!isEsc(e) || state !== 'playing') return;
+    if (!isEsc(e) || !isActive()) return;
     e.preventDefault();
     escDown = true;
     abort();
@@ -142,7 +183,7 @@
   document.addEventListener('keyup', (e) => {
     if (!isEsc(e)) return;
     if (escDown) { escDown = false; return; }
-    if (state !== 'playing') return;
+    if (!isActive()) return;
     e.preventDefault();
     abort();
   }, true);
@@ -150,8 +191,8 @@
   document.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key !== 'Enter' && e.key !== ' ' && e.code !== 'Space') return;
-    if (state === 'playing') {
-      // ゲーム中は再スタートしない(Space が入力欄に入るのも防ぐ)
+    if (isActive()) {
+      // カウントダウン中・ゲーム中は再スタートしない(Space が入力欄に入るのも防ぐ)
       if (e.key === ' ' || e.code === 'Space') e.preventDefault();
       return;
     }

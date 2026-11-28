@@ -61,6 +61,15 @@ const Display = (() => {
     nextEl.className = 'num slot-next';
   }
 
+  // 開始前のカウントダウンの数字を中央に1つだけ出す(揺らす対象にはしない)
+  function showCount(n) {
+    flushExiting();
+    stage.textContent = '';
+    makeEl(n, 'slot-center countdown');
+    centerEl = null;
+    nextEl = null;
+  }
+
   // 不正解時: 中央の数字を揺らす
   function shake() {
     if (!centerEl) return;
@@ -100,5 +109,5 @@ const Display = (() => {
     el.append(kana);
   }
 
-  return { init, reset, advance, shake, clear, renderResult };
+  return { init, reset, showCount, advance, shake, clear, renderResult };
 })();

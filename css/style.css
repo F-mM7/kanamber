@@ -82,6 +82,8 @@ html, body {
 .slot-next   { --x: var(--next-x); --s: var(--next-scale); opacity: .55; }
 .slot-enter  { --x: calc(var(--next-x) + 60px); --s: var(--next-scale); opacity: 0; }
 .slot-exit   { --x: calc(var(--next-x) * -1); --s: .7; opacity: 0; pointer-events: none; }
+/* 開始前のカウントダウン(彩度なし。ゲームの数字と区別するため少し暗くする) */
+.countdown { color: #8c8c8c; }
 
 .shake { animation: shake .32s ease; color: var(--danger); }
 @keyframes shake {
